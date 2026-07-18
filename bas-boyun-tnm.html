@@ -1,0 +1,221 @@
+<div id="hn-tnm-root">
+  <div class="viz-controls">
+    <label class="form-label">Evreleme
+      <select id="mode" class="form-control">
+        <option value="c">Preoperatif (cTNM)</option>
+        <option value="p">Postoperatif (pTNM)</option>
+      </select>
+    </label>
+    <label class="form-label">Primer bölge
+      <select id="site" class="form-control">
+        <option value="oral">Dudak ve oral kavite SCC</option>
+        <option value="op_p16">Orofarenks, HPV ilişkili (p16+)</option>
+        <option value="op_neg">Orofarenks, HPV bağımsız</option>
+        <option value="hypo">Hipofarenks</option>
+        <option value="larynx">Larinks</option>
+        <option value="npx">Nazofarenks</option>
+        <option value="sinonasal">Nazal kavite / paranazal sinüs</option>
+        <option value="salivary">Majör tükürük bezi</option>
+        <option value="thyroid_dtc">Diferansiye tiroid kanseri</option>
+        <option value="thyroid_mtc">Medüller tiroid kanseri</option>
+        <option value="thyroid_atc">Anaplastik tiroid kanseri</option>
+        <option value="cutaneous">Baş-boyun kutanöz SCC</option>
+        <option value="unknown">Bilinmeyen primer servikal SCC</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="viz-row text-small" style="margin-top:var(--space-2)">
+    <span id="edition" class="viz-badge"></span>
+    <span class="viz-badge">Taslak • klinik doğrulama gerekli</span>
+  </div>
+
+  <div id="site-fields" style="margin-top:var(--space-4)"></div>
+
+  <h3 style="margin-top:var(--space-4)">Bölgesel lenf nodları</h3>
+  <div id="node-fields" class="viz-controls"></div>
+
+  <div class="viz-controls" style="margin-top:var(--space-4)">
+    <label class="form-label">Uzak metastaz
+      <select id="mcat" class="form-control">
+        <option value="M0">Yok (M0)</option>
+        <option value="M1">Var (M1)</option>
+        <option value="MX">Değerlendirilemedi</option>
+      </select>
+    </label>
+    <button id="calculate" class="btn btn-primary" type="button">TNM hesapla</button>
+    <button id="reset" class="btn" type="button">Temizle</button>
+  </div>
+
+  <div id="errors" role="alert" style="margin-top:var(--space-3)"></div>
+  <div id="result" aria-live="polite" style="margin-top:var(--space-4)"></div>
+</div>
+
+<style>
+  :root{--background:#f6f7fb;--foreground:#172033;--card:#fff;--card-foreground:#172033;--muted:#eef1f6;--muted-foreground:#5f6b7a;--primary:#174ea6;--primary-foreground:#fff;--border:#d8dee9;--input:#c7ceda;--destructive:#b42318;--space-2:.5rem;--space-3:.75rem;--space-4:1rem}
+  body{margin:0;background:var(--background);color:var(--foreground);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  #hn-tnm-root{max-width:820px;margin:auto;padding:1rem;box-sizing:border-box}
+  #hn-tnm-root .viz-controls,#hn-tnm-root .viz-row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}
+  #hn-tnm-root .form-label{display:flex;flex:1 1 220px;flex-direction:column;gap:.35rem}
+  #hn-tnm-root .form-control{min-height:42px;padding:.55rem;border:1px solid var(--input);border-radius:8px;background:var(--card);color:var(--foreground);font:inherit}
+  #hn-tnm-root .btn{min-height:42px;padding:.55rem .9rem;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--foreground);font:inherit}
+  #hn-tnm-root .btn-primary{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+  #hn-tnm-root .card{background:var(--card);color:var(--card-foreground);padding:1rem;border:1px solid var(--border);border-radius:10px}
+  #hn-tnm-root .viz-stat-value{font-size:1.35rem;font-weight:600;margin-top:.35rem}
+  #hn-tnm-root .text-small{font-size:.82rem;color:var(--muted-foreground)}
+  #hn-tnm-root .text-muted{color:var(--muted-foreground)}
+  #hn-tnm-root .viz-badge{display:inline-block;padding:.3rem .55rem;border-radius:999px;background:var(--muted);font-size:.78rem}
+  #hn-tnm-root .result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
+  #hn-tnm-root .reason{border-left:3px solid var(--border);padding-left:var(--space-3);margin-top:var(--space-2)}
+  #hn-tnm-root .warning{color:var(--destructive)}
+  @media(max-width:520px){#hn-tnm-root .result-grid{grid-template-columns:1fr}}
+</style>
+
+<script>
+(function(){
+  const root=document.getElementById('hn-tnm-root');
+  const $=id=>root.querySelector('#'+id);
+  const editions={
+    oral:'AJCC 8 (Version 9 kaynağıyla güncellenecek)',op_p16:'AJCC Version 9 taslağı',op_neg:'AJCC Version 9 taslağı',
+    hypo:'AJCC Version 9 taslağı',larynx:'AJCC 8 (Version 9 doğrulaması bekliyor)',npx:'AJCC Version 9',
+    sinonasal:'AJCC 8 (Version 9 doğrulaması bekliyor)',salivary:'AJCC Version 9 taslağı',
+    thyroid_dtc:'AJCC 8',thyroid_mtc:'AJCC 8',thyroid_atc:'AJCC 8',cutaneous:'AJCC 8',unknown:'AJCC 8/9 doğrulaması gerekli'
+  };
+  const descriptorSites={
+    op_p16:[['T0','Primer saptanmadı'],['T1','≤2 cm'],['T2','>2–4 cm'],['T3','>4 cm veya lingual epiglot uzanımı'],['T4','Larinks, ekstrensek dil kası, medial pterigoid, sert damak, mandibula veya ötesine invazyon']],
+    op_neg:[['T1','≤2 cm'],['T2','>2–4 cm'],['T3','>4 cm veya lingual epiglot uzanımı'],['T4a','Larinks, ekstrensek dil kası, medial pterigoid, sert damak veya mandibula invazyonu'],['T4b','Lateral pterigoid, pterigoid plak, lateral nazofarenks veya kafa tabanı/karotis tutulumu']],
+    hypo:[['T1','Tek alt bölge ve ≤2 cm'],['T2','Birden çok alt bölge/komşu alan veya >2–4 cm, hemilarenks fiksasyonu yok'],['T3','>4 cm veya hemilarenks fiksasyonu ya da özofagus mukozası uzanımı'],['T4a','Tiroid/krikoid kıkırdak, hyoid, tiroid bezi veya santral kompartıman yumuşak dokusu'],['T4b','Prevertebral fasya, karotis kılıfı veya mediastinal yapı']],
+    npx:[['T0','EBV pozitif nodal hastalık, primer görülmüyor'],['T1','Nazofarenksle sınırlı veya parafarengeal tutulum olmadan orofarenks/nazal kavite'],['T2','Parafarengeal uzanım veya komşu kas tutulumu'],['T3','Kafa tabanı kemikleri, servikal vertebra, pterigoid yapı veya sinüs invazyonu'],['T4','İntrakraniyal uzanım, kraniyal sinir, hipofarenks/orbita/parotis veya lateral pterigoid ötesi']],
+    sinonasal:[['T1','İlgili alt bölgeyle sınırlı'],['T2','Aynı bölge içinde komşu alt bölge/kemik erozyonu'],['T3','Bölgeye özgü ileri lokal invazyon'],['T4a','Orta derecede ileri lokal hastalık'],['T4b','Çok ileri lokal hastalık']],
+    salivary:[['T1','≤2 cm, ekstraparenkimal uzanım yok'],['T2','>2–4 cm, ekstraparenkimal uzanım yok'],['T3','>4 cm ve/veya ekstraparenkimal uzanım'],['T4a','Deri, mandibula, kulak kanalı veya fasiyal sinir invazyonu'],['T4b','Kafa tabanı, pterigoid plak veya karotis tutulumu']],
+    cutaneous:[['T1','<2 cm ve yüksek risk özelliği yok'],['T2','≥2–<4 cm veya yüksek risk ölçütü'],['T3','≥4 cm, minör kemik erozyonu, derin invazyon veya perinöral invazyon'],['T4a','Kortikal kemik/kemik iliği invazyonu'],['T4b','Aksiyel iskelet ya da kafa tabanı forameni invazyonu']],
+    unknown:[['T0','Primer saptanmadı']]
+  };
+
+  function options(rows){return rows.map(r=>'<option value="'+r[0]+'">'+r[0]+' — '+r[1]+'</option>').join('')}
+  function renderSite(){
+    const site=$('site').value, mode=$('mode').value;
+    $('edition').textContent=editions[site];
+    let h='';
+    if(site==='oral') h=`<div class="viz-controls"><label class="form-label">Primer tümör çapı<select id="sizeBand" class="form-control"><option value="20">≤2 cm</option><option value="40">>2–4 cm</option><option value="41">>4 cm</option></select></label><label class="form-label">Kesin çap (mm, varsa)<input id="size" class="form-control" type="number" min="0" step="0.1" placeholder="Örn. 18"></label><label class="form-label">İnvazyon derinliği (DOI)<select id="doiBand" class="form-control"><option value="5">≤5 mm</option><option value="10">>5–10 mm</option><option value="11">>10 mm</option></select></label><label class="form-label">Kesin DOI (mm, varsa)<input id="doi" class="form-control" type="number" min="0" step="0.1" placeholder="Örn. 7"></label><label class="form-label">İleri komşu yapı invazyonu<select id="advanced" class="form-control"><option value="none">Yok</option><option value="T4a">Kortikal mandibula/maksilla, maksiller sinüs veya yüz derisi</option><option value="T4b">Mastikatör boşluk, pterigoid plak, kafa tabanı veya karotis</option></select></label></div>`;
+    else if(site==='larynx') h=`<div class="viz-controls"><label class="form-label">Larinks alt bölgesi<select id="larynxSub" class="form-control"><option value="supra">Supraglottis</option><option value="glottis">Glottis</option><option value="sub">Subglottis</option></select></label><label class="form-label">Primer tümör yayılımı<select id="tdesc" class="form-control"><option value="T1">Alt bölgeyle sınırlı, normal kord hareketi</option><option value="T2">Komşu larinks alt bölgesi/komşu mukoza, fiksasyon yok</option><option value="T3">Kord fiksasyonu ve/veya paraglottik alan/iç korteks invazyonu</option><option value="T4a">Dış korteksi aşan kıkırdak veya larinks dışı doku invazyonu</option><option value="T4b">Prevertebral alan, karotis kılıfı veya mediastinal yapı</option></select></label></div>`;
+    else if(site.startsWith('thyroid')) h=`<div class="viz-controls"><label class="form-label">Tanı yaşı<input id="age" class="form-control" type="number" min="0" max="120"></label><label class="form-label">Primer T kategorisi<select id="tdesc" class="form-control">${options([['T1a','≤1 cm'],['T1b','>1–2 cm'],['T2','>2–4 cm'],['T3a','>4 cm, tiroidle sınırlı'],['T3b','Yalnız strap kaslarına makroskopik invazyon'],['T4a','Subkutan yumuşak doku, larinks, trakea, özofagus veya RLN'],['T4b','Prevertebral fasya veya büyük damar tutulumu']])}</select></label></div>`;
+    else h=`<label class="form-label">Primer tümör bulgusu<select id="tdesc" class="form-control">${options(descriptorSites[site]||[['TX','Değerlendirilemedi']])}</select></label>`;
+    h+=`<p class="text-small">${mode==='c'?'Klinik kategori muayene, endoskopi ve görüntüleme verileriyle hesaplanır.':'Patolojik kategori rezeksiyon materyali ve patoloji verileriyle hesaplanır.'}</p>`;
+    $('site-fields').innerHTML=h;
+    renderNodes();
+    $('result').innerHTML=''; $('errors').innerHTML='';
+  }
+
+  function renderNodes(){
+    const site=$('site').value, mode=$('mode').value;
+    if(site==='op_p16' && mode==='p'){
+      $('node-fields').innerHTML=`<label class="form-label">Pozitif nod sayısı<input id="positiveNodes" class="form-control" type="number" min="0"></label>`;
+    }else if(site==='thyroid_dtc'||site==='thyroid_mtc'||site==='thyroid_atc'){
+      $('node-fields').innerHTML=`<label class="form-label">Nodal dağılım<select id="thyroidN" class="form-control"><option value="N0">N0</option><option value="N1a">Santral kompartıman (VI–VII)</option><option value="N1b">Lateral boyun veya retrofaringeal</option></select></label>`;
+    }else{
+      $('node-fields').innerHTML=`<label class="form-label">Pozitif nod sayısı<input id="positiveNodes" class="form-control" type="number" min="0"></label><label class="form-label">En büyük nod (mm)<input id="nodeSize" class="form-control" type="number" min="0" step="0.1"></label><label class="form-label">Dağılım<select id="laterality" class="form-control"><option value="ipsi">İpsilateral</option><option value="contra">Kontralateral/bilateral</option></select></label><label class="form-label">ENE<select id="ene" class="form-control"><option value="none">Yok</option><option value="micro">Mikroskopik</option><option value="clinical">Klinik/makroskopik</option></select></label>`;
+    }
+  }
+
+  function getT(site){
+    if(site==='oral'){
+      const exactS=root.querySelector('#size').value, exactD=root.querySelector('#doi').value;
+      const sb=Number(root.querySelector('#sizeBand').value),db=Number(root.querySelector('#doiBand').value);
+      const s=exactS?Number(exactS):(sb===20?20:sb===40?30:41);
+      const d=exactD?Number(exactD):(db===5?5:db===10?7:11);
+      const a=root.querySelector('#advanced').value;
+      if(a!=='none') return [a,'Komşu yapı invazyonu'];
+      if(!s||Number.isNaN(d)) return [null,'Tümör çapı ve DOI gerekli'];
+      if(s<=20&&d<=5)return['T1','≤20 mm ve DOI ≤5 mm'];
+      if((s<=20&&d>5&&d<=10)||(s>20&&s<=40&&d<=10))return['T2','Çap–DOI birleşik ölçütü'];
+      if(d>10||s>40)return['T3','DOI >10 mm veya çap >40 mm'];
+    }
+    const el=root.querySelector('#tdesc'); return el?[el.value,el.options[el.selectedIndex].text]:[null,'T verisi eksik'];
+  }
+
+  function getN(site,mode){
+    if(site.startsWith('thyroid')){const n=root.querySelector('#thyroidN').value;return[n,'Tiroid nodal kompartımanı'];}
+    const count=Number(root.querySelector('#positiveNodes')?.value||0);
+    if(count===0)return['N0','Bölgesel nod metastazı yok'];
+    if(site==='op_p16'){
+      if(mode==='p') return[count<=4? 'N1':'N2',count<=4?'≤4 pozitif nod':'>4 pozitif nod'];
+      const size=Number(root.querySelector('#nodeSize').value), lat=root.querySelector('#laterality').value;
+      if(size>60)return['N3','Nod >6 cm'];
+      return[lat==='ipsi'?'N1':'N2',lat==='ipsi'?'İpsilateral nod(lar), ≤6 cm':'Bilateral/kontralateral nod(lar), ≤6 cm'];
+    }
+    const size=Number(root.querySelector('#nodeSize').value),lat=root.querySelector('#laterality').value,ene=root.querySelector('#ene').value;
+    if(ene!=='none')return['N3b','ENE pozitif nodal hastalık'];
+    if(size>60)return['N3a','ENE(-), nod >6 cm'];
+    if(count===1&&lat==='ipsi'&&size<=30)return['N1','Tek ipsilateral nod ≤3 cm, ENE(-)'];
+    if((count===1&&lat==='ipsi'&&size<=60)||(count>1&&lat==='ipsi'&&size<=60))return['N2b','İpsilateral nodal hastalık, nodların tümü ≤6 cm'];
+    if(lat==='contra'&&size<=60)return['N2c','Bilateral/kontralateral nodal hastalık, nodların tümü ≤6 cm'];
+    return['NX','Nodal veriler sınıflandırılamadı'];
+  }
+
+  function stage(site,t,n,m,age){
+    if(m==='M1')return site==='op_p16'?'IV':'IVC';
+    if(m==='MX')return 'Belirlenemedi';
+    if(site==='thyroid_atc') return t==='T4b'?'IVB':'IVA';
+    if(site==='thyroid_dtc'){
+      if(age<55)return 'I';
+      if(t.startsWith('T4b'))return 'IVB';
+      if(t.startsWith('T4')||n==='N1b')return 'IVA';
+      if(t.startsWith('T3')||n==='N1a')return 'II';
+      return 'I';
+    }
+    if(site==='thyroid_mtc'){
+      if(t==='T4b'||n==='N1b')return 'IVB'; if(t.startsWith('T4'))return 'IVA'; if(n!=='N0'||t.startsWith('T3'))return 'III'; if(t.startsWith('T2'))return 'II'; return 'I';
+    }
+    if(site==='op_p16'){
+      if(modeValue()==='c'){
+        if((t==='T1'||t==='T2')&&(n==='N0'||n==='N1'))return'I';
+        if((t==='T1'||t==='T2')&&n==='N2'||t==='T3'&&['N0','N1','N2'].includes(n))return'II';
+        if(t==='T4'||n==='N3')return'III';
+      }else{
+        if((t==='T0'||t==='T1'||t==='T2')&&(n==='N0'||n==='N1'))return'I';
+        if(t==='T3'||t==='T4'||n==='N2')return'II/III — Version 9 tablosuyla doğrulanmalı';
+      }
+    }
+    if(t==='T1'&&n==='N0')return'I';
+    if(t==='T2'&&n==='N0')return'II';
+    if((t==='T3'&&n==='N0')||n==='N1')return'III';
+    if(t==='T4b'||n.startsWith('N3'))return'IVB';
+    if(t.startsWith('T4')||n.startsWith('N2'))return'IVA';
+    return'Belirlenemedi';
+  }
+  function modeValue(){return $('mode').value}
+
+  function treatments(site,stageGroup,mode,t,n,m){
+    if(m==='M1')return ['Sistemik tedavi uygunluğu ve semptom kontrolü için multidisipliner değerlendirme','PD-L1 CPS, performans durumu, önceki tedavi ve tümör yüküne göre immünoterapi ± platin temelli tedavi seçenekleri','Uygun hastada klinik araştırma ve oligometastatik yaklaşımların tartışılması'];
+    const advanced=/IV|III/.test(stageGroup);
+    if(site==='oral'){
+      if(!advanced&&n==='N0')return ['Primer cerrahi eksizyon; fonksiyon ve kozmetiğe göre seçilmiş olguda definitif radyoterapi alternatifi','DOI ve okült nod riski temelinde elektif boyun tedavisinin değerlendirilmesi','Postoperatif patolojiye göre adjuvan tedavi gereksiniminin yeniden değerlendirilmesi'];
+      return ['Rezektabilite uygunsa primer cerrahi + uygun boyun diseksiyonu ve rekonstrüksiyon','Patolojik risklere göre postoperatif radyoterapi','Pozitif cerrahi sınır veya ENE varlığında eşzamanlı kemoradyoterapi uygunluğunun değerlendirilmesi'];
+    }
+    if(site==='larynx')return advanced?['Organ koruma uygunsa definitif eşzamanlı kemoradyoterapi seçeneği','Fonksiyonel olmayan larinks, kıkırdak dışı yayılım veya uygun olguda total larenjektomi + boyun tedavisi','Cerrahi sonrası patolojik risklere göre RT veya kemoradyoterapi']:['Seçilmiş erken evrede tek modalite: endoskopik cerrahi veya definitif radyoterapi','Alt bölge, ses sonucu ve komissür/kord hareketi dikkate alınarak tedavi seçimi'];
+    if(site==='op_p16'||site==='op_neg'||site==='hypo')return advanced?['Definitif eşzamanlı kemoradyoterapi veya uygun rezektabl olguda cerrahi temelli yaklaşım','Postoperatif risklere göre RT; pozitif sınır/ENE durumunda kemoradyoterapi değerlendirmesi']:['Uygun erken evrede tek modalite cerrahi veya radyoterapi','Primer ve boynun birlikte multidisipliner planlanması'];
+    if(site==='npx')return advanced?['Definitif radyoterapiyle eşzamanlı platin temelli kemoterapi','Hastalık yüküne göre indüksiyon veya adjuvan sistemik tedavinin değerlendirilmesi']:['Evreye göre definitif radyoterapi ± eşzamanlı kemoterapi'];
+    if(site.startsWith('thyroid'))return ['Histoloji, rezektabilite, yaş ve risk sınıfına göre cerrahi yaklaşım','Radyoaktif iyot yalnız uygun diferansiye tiroid kanserlerinde değerlendirilir','İleri hastalıkta moleküler profil ve sistemik tedavi seçeneği multidisipliner olarak belirlenir'];
+    return ['Cerrahi, radyoterapi ve sistemik tedavi seçeneklerinin baş-boyun tümör konseyinde değerlendirilmesi','Rezektabilite, fonksiyon kaybı, komorbidite ve hasta tercihiyle seçeneklerin bireyselleştirilmesi'];
+  }
+
+  function calculate(){
+    const site=$('site').value,mode=modeValue(),m=$('mcat').value,[t,tr]=getT(site),[n,nr]=getN(site,mode);
+    const age=Number(root.querySelector('#age')?.value||0);
+    const errs=[];
+    if(!t)errs.push(tr);
+    if(site.startsWith('thyroid')&&!age)errs.push('Tiroid evre grubu için yaş gerekli.');
+    if(errs.length){$('errors').innerHTML='<p class="warning">'+errs.join(' ')+'</p>';return;}
+    $('errors').innerHTML='';
+    const sg=stage(site,t,n,m,age);
+    const tx=treatments(site,sg,mode,t,n,m);
+    $('result').innerHTML=`<div class="result-grid"><div class="card viz-stat"><div class="text-muted">${mode==='c'?'Klinik TNM':'Patolojik TNM'}</div><div class="viz-stat-value">${mode}${t} ${mode}${n} ${m}</div></div><div class="card viz-stat"><div class="text-muted">Evre grubu</div><div class="viz-stat-value">${sg}</div></div></div><div class="reason"><strong>T gerekçesi:</strong> ${tr}</div><div class="reason"><strong>N gerekçesi:</strong> ${nr}</div><div class="reason"><strong>Sistem:</strong> ${editions[site]}</div><div class="card" style="margin-top:1rem"><strong>Multidisipliner tedavi seçenekleri</strong><ul>${tx.map(x=>'<li>'+x+'</li>').join('')}</ul><p class="text-small">Tedavi çıktısı karar desteğidir; rezektabilite, performans, komorbidite, fonksiyon, patolojik riskler ve hasta tercihi ayrıca değerlendirilmelidir.</p></div><p class="text-small warning">Bu ilk sürüm klinik kullanım için doğrulanmamıştır. Özellikle Version 9, bölgeye özgü alt kurallar ve tedavi seçenekleri güncel kaynak protokollerle kontrol edilmelidir.</p>`;
+  }
+  $('mode').addEventListener('change',renderSite);
+  $('site').addEventListener('change',renderSite);
+  $('calculate').addEventListener('click',calculate);
+  $('reset').addEventListener('click',()=>{root.querySelectorAll('input').forEach(i=>i.value='');$('mcat').value='M0';$('result').innerHTML='';$('errors').innerHTML='';});
+  renderSite();
+})();
+</script>

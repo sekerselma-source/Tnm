@@ -1,0 +1,12 @@
+{
+  "name": "Baş-Boyun TNM ve Tedavi Seçenekleri",
+  "short_name": "TNM",
+  "description": "Çevrimdışı cTNM, pTNM ve multidisipliner tedavi seçenekleri karar desteği",
+  "lang": "tr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f7fb",
+  "theme_color": "#174ea6",
+  "icons": [{"src":"tnm-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
